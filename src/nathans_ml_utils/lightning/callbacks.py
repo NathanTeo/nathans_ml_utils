@@ -1,23 +1,19 @@
 # ========================================
 # Imports
+import json
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Optional
 
-import lightning.pytorch as pl
-from lightning.pytorch.callbacks import TQDMProgressBar
-from pandas import DataFrame
-import torch
-import json
-import shutil
-from datetime import timedelta
-from pathlib import Path
-
 import lightning as L
+import lightning.pytorch as pl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
+import torch
+from lightning.pytorch.callbacks import TQDMProgressBar
+from pandas import DataFrame
 
 import nathans_ml_utils.filesys as filesys
 
@@ -30,6 +26,7 @@ drac_progress_bar = TQDMProgressBar(refresh_rate=20, leave=False)
 
 # ========================================
 # Callbacks
+
 
 class BackupCallback(pl.Callback):
     """Callback to backup checkpoints and logs every n epochs."""
@@ -131,7 +128,6 @@ class SanitizeCheckpointCallback(pl.Callback):
         return checkpoint
 
 
-
 class TrainingSummaryCallback(L.Callback):
     def __init__(
         self,
@@ -163,12 +159,12 @@ class TrainingSummaryCallback(L.Callback):
         self.save_training_summary(df, pl_module)
         self.plot_logged_data(df)
 
-
     def save_training_summary(
         self,
         df: pd.DataFrame,
         pl_module: L.LightningModule,
     ) -> None:
+        ### CHANGE TO YAML
         """Save JSON of training summary statistics."""
 
         def get_stat(df, col, func):

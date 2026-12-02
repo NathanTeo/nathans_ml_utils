@@ -14,35 +14,34 @@ from lightning.pytorch.utilities import rank_zero_only
 # ========================================
 # Loggers
 
+
 class ResumableCSVLogger(Logger):
+    ### All test metrics must be logged with prefix "test" (!!!)
     def __init__(
         self,
         save_dir: str | Path,
+        experiment: str,
     ):
-        super().__init__()
-
         self._save_dir = Path(save_dir)
+        self._save_dir.mkdir(parents=True, exist_ok=True)
 
-        self._log_dir: Path = self._save_dir
-        self._log_dir.mkdir(parents=True, exist_ok=True)
+        self._train_val_path: Path = self._save_dir / "metrics.csv"
+        self._test_path: Path = self._save_dir / experiment / "test_metrics.csv"
 
-        self._metrics_file: Path = self._log_dir / "metrics.csv"
-        self._hparams_file: Path = self._log_dir / "hparams.yaml"
+        # Keyed by (epoch, step)
+        self._train_val_rows: dict[tuple[str, str], dict[str, Any]] = {}
+        self._test_rows: dict[tuple[str, str], dict[str, Any]] = {}
 
-        self._metrics_keys = []
-
-        if self._metrics_file.exists():
-            with self._metrics_file.open(newline="") as f:
-                reader: csv.DictReader[str] = csv.DictReader(f)
-                self._metrics_keys = reader.fieldnames or []
+        self._load_existing(self._train_val_path, self._train_val_rows)
+        self._load_existing(self._test_path, self._test_rows)
 
     @property
     def name(self) -> str:
-        return self._name
+        return "resumable_csv"
 
     @property
     def version(self) -> str:
-        return self._version
+        return "0"
 
     @property
     def save_dir(self) -> str:
@@ -50,15 +49,62 @@ class ResumableCSVLogger(Logger):
 
     @property
     def log_dir(self) -> str:
-        return str(self._log_dir)
+        return str(self._save_dir)
 
-    @rank_zero_only
-    def log_hyperparams(self, params: dict | Namespace) -> None:
-        if isinstance(params, Namespace):
-            params = vars(params)
+    @staticmethod
+    def _load_existing(
+        path: Path,
+        rows: dict[tuple[str, str], dict[str, Any]],
+    ) -> None:
+        if not path.exists():
+            return
 
-        with self._hparams_file.open("w") as f:
-            yaml.safe_dump(params, f, sort_keys=False)
+        with path.open("r", newline="") as f:
+            for row in csv.DictReader(f):
+                key = (row.get("epoch", ""), row.get("step", ""))
+                rows[key] = row
+
+    @staticmethod
+    def _to_scalar(value: Any) -> Any:
+        if hasattr(value, "item"):
+            try:
+                return value.item()
+            except (ValueError, RuntimeError):
+                pass
+        return value
+
+    @staticmethod
+    def _write_csv(
+        path: Path,
+        rows: dict[tuple[str, str], dict[str, Any]],
+    ) -> None:
+        if not rows:
+            return
+
+        # Collect columns dynamically.
+        columns: list[str] = ["epoch", "step"]
+        for row in rows.values():
+            for key in row:
+                if key not in columns:
+                    columns.append(key)
+
+        # Sort chronologically by epoch, then step.
+        sorted_rows = sorted(
+            rows.values(),
+            key=lambda row: (
+                int(row.get("epoch") or -1),
+                int(row.get("step") or -1),
+            ),
+        )
+
+        with path.open("w", newline="") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=columns,
+                extrasaction="ignore",
+            )
+            writer.writeheader()
+            writer.writerows(sorted_rows)
 
     @rank_zero_only
     def log_metrics(
@@ -66,51 +112,41 @@ class ResumableCSVLogger(Logger):
         metrics: dict[str, Any],
         step: int | None = None,
     ) -> None:
-        row = {
-            key: value.item() if isinstance(value, torch.Tensor) else value
-            for key, value in metrics.items()
-        }
+        metrics = {key: self._to_scalar(value) for key, value in metrics.items()}
 
-        if step is not None:
-            row["step"] = step
+        # Get epoch and step
+        epoch = metrics.pop("epoch", "")
+        step = step if step is not None else metrics.pop("step", "")
 
-        # Identify newly introduced columns
-        new_keys: set[str] = set(row) - set(self._metrics_keys)
+        epoch = str(epoch)
+        step = str(step)
 
-        if new_keys:
-            self._metrics_keys: list[str] = sorted(set(self._metrics_keys) | new_keys)
+        key = (epoch, step)
 
-            # Rewrite existing rows if the CSV schema changes
-            if self._metrics_file.exists():
-                with self._metrics_file.open(newline="") as f:
-                    existing_rows: list[dict] = list(csv.DictReader(f))
+        # Route test metrics separately based on their prefix. This is to prevent accidentally overwriting train metrics
+        is_test = any(metric.startswith("test") for metric in metrics)
 
-                with self._metrics_file.open("w", newline="") as f:
-                    writer: csv.DictWriter[str] = csv.DictWriter(
-                        f,
-                        fieldnames=self._metrics_keys,
-                    )
-                    writer.writeheader()
-                    writer.writerows(existing_rows)
+        rows = self._test_rows if is_test else self._train_val_rows
+        path = self._test_path if is_test else self._train_val_path
 
-        # Append the new row
-        file_exists: bool = self._metrics_file.exists()
+        # Create row if it doesn't exist; otherwise update it.
+        if key not in rows:
+            rows[key] = {"epoch": epoch, "step": step}
 
-        with self._metrics_file.open("a", newline="") as f:
-            writer = csv.DictWriter(
-                f,
-                fieldnames=self._metrics_keys,
-            )
+        rows[key].update(metrics)
 
-            if not file_exists:
-                writer.writeheader()
+        self._write_csv(path, rows)
 
-            writer.writerow(row)
+    @rank_zero_only
+    def log_hyperparams(self, params: Any) -> None:
+        # Optional: save hyperparameters separately if desired.
+        pass
 
     @rank_zero_only
     def save(self) -> None:
-        pass
+        self._write_csv(self._train_val_path, self._train_val_rows)
+        self._write_csv(self._test_path, self._test_rows)
 
     @rank_zero_only
     def finalize(self, status: str) -> None:
-        pass
+        self.save()
