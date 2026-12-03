@@ -2,12 +2,9 @@
 # Imports
 
 import csv
-from argparse import Namespace
 from pathlib import Path
 from typing import Any
 
-import torch
-import yaml
 from lightning.pytorch.loggers import Logger
 from lightning.pytorch.utilities import rank_zero_only
 
@@ -124,16 +121,16 @@ class ResumableCSVLogger(Logger):
         key = (epoch, step)
 
         # Route test metrics separately based on their prefix. This is to prevent accidentally overwriting train metrics
-        is_test = any(metric.startswith("test") for metric in metrics)
+        is_test: bool = any(metric.startswith("test/") for metric in metrics)
 
-        rows = self._test_rows if is_test else self._train_val_rows
-        path = self._test_path if is_test else self._train_val_path
+        rows: dict = self._test_rows if is_test else self._train_val_rows
+        path: Path = self._test_path if is_test else self._train_val_path
 
         # Create row if it doesn't exist; otherwise update it.
         if key not in rows:
             rows[key] = {"epoch": epoch, "step": step}
 
-        rows[key].update(metrics)
+        rows[key].update(metrics) # Update adds metrics to inner dict
 
         self._write_csv(path, rows)
 
