@@ -168,3 +168,11 @@ def print_module_summary(
         )
     print()
     return outputs
+
+
+def clean_val(v) -> Any:
+    """Convert tensor to standard python object"""
+    if isinstance(v, torch.Tensor):
+        v: torch.Tensor = v.detach().cpu()
+        return v.item() if v.numel() == 1 else v.tolist()
+    return v

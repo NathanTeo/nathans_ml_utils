@@ -17,13 +17,12 @@ class ResumableCSVLogger(Logger):
     def __init__(
         self,
         save_dir: str | Path,
-        experiment: str,
     ):
         self._save_dir = Path(save_dir)
         self._save_dir.mkdir(parents=True, exist_ok=True)
 
         self._train_val_path: Path = self._save_dir / "metrics.csv"
-        self._test_path: Path = self._save_dir / experiment / "test_metrics.csv"
+        self._test_path: Path = self._save_dir / "test_metrics.csv"
 
         # Keyed by (epoch, step)
         self._train_val_rows: dict[tuple[str, str], dict[str, Any]] = {}
@@ -130,7 +129,7 @@ class ResumableCSVLogger(Logger):
         if key not in rows:
             rows[key] = {"epoch": epoch, "step": step}
 
-        rows[key].update(metrics) # Update adds metrics to inner dict
+        rows[key].update(metrics)  # Update adds metrics to inner dict
 
         self._write_csv(path, rows)
 
