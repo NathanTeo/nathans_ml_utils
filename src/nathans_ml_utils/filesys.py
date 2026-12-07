@@ -118,7 +118,7 @@ def init_run(
 
     # Create config file
     if (
-        example_run in list(dst_dir.iterdir()).split("/")[-1]
+        any(example_run in path.name for path in dst_dir.iterdir())
     ):  # Copy from example if available
         shutil.copy(dst_dir / example_run / "config.yaml", run_dir)
         if verbose:
