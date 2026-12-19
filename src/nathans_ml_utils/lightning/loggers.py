@@ -58,7 +58,7 @@ class ResumableCSVLogger(Logger):
         with path.open("r", newline="") as f:
             for row in csv.DictReader(f):
                 key = (row.get("epoch", ""), row.get("step", ""))
-                rows[key] = row
+                rows[key] = row  # Update mutable object --> rows do not need to be returned
 
     @staticmethod
     def _to_scalar(value: Any) -> Any:

@@ -84,7 +84,7 @@ def sync_dirs(src: Path, dst: Path):
 def init_run(
     name: str,
     dir: str | Path,
-    example_run: Optional[str] = "toy_example",
+    example_run: str | None = "toy_example",
     verbose: bool = False,
 ) -> None:
     """Initializes standard file structure for a new model run.

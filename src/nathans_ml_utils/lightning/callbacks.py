@@ -187,7 +187,7 @@ class SanitizeCheckpointCallback(pl.Callback):
 class SummaryCallback(L.Callback):
     """
     Callback to print summary statistics, and plot metrics.
-    Designed to work with ResourceLogger.
+    Designed to work with ResourceLogger and CSV logger.
     """
 
     def __init__(
